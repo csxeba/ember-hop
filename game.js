@@ -48,6 +48,8 @@ function hits(g, p) {
 
 function die(g) {
   g.deaths++;
+  // save progress on death so a reload doesn't lose the run
+  if (typeof localStorage !== 'undefined') localStorage.setItem('ember-hop', JSON.stringify({ time: g.best.time, deaths: g.deaths }));
   Object.assign(g.p, SPAWN, { vx: 0, vy: 0, ground: false });
 }
 
@@ -169,8 +171,6 @@ if (typeof document !== 'undefined') {
     while (acc >= 1000 / 60) {
       step(g, keys);
       acc -= 1000 / 60;
-      // autosave the run every 5 s so a reload doesn't lose progress
-      if (g.ticks % 300 === 0) localStorage.setItem('ember-hop', JSON.stringify({ time: g.best.time, deaths: g.deaths }));
     }
     draw();
     requestAnimationFrame(frame);
