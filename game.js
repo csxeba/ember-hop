@@ -77,6 +77,8 @@ function step(g, input) {
     else p.y -= p.vy;
     p.vy = 0;
   }
+  // gravity only sinks 0.55px into the floor every other tick; probe 1px below so standing counts as grounded
+  if (p.vy >= 0 && (solidAt(g, p.x, p.y + PH) || solidAt(g, p.x + PW - 1, p.y + PH))) p.ground = true;
 
   // hazards: feet for spikes (lower half of the tile), any corner for lava
   const feetY = p.y + PH - 1;
