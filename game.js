@@ -49,8 +49,10 @@ function hits(g, p) {
 function die(g) {
   g.deaths++;
   // save progress on death so a reload doesn't lose the run
-  if (typeof localStorage !== 'undefined') localStorage.setItem('ember-hop', JSON.stringify({ time: g.best.time, deaths: g.deaths }));
   Object.assign(g.p, SPAWN, { vx: 0, vy: 0, ground: false });
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem('ember-hop', JSON.stringify({ time: g.ticks, deaths: g.deaths }));
+  } catch (e) { /* storage unavailable (private mode, quota): never let it stop the game */ }
 }
 
 function step(g, input) {
