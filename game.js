@@ -28,7 +28,7 @@ function createGame() {
   return {
     level, lava, particles: [],
     p: { ...SPAWN, vx: 0, vy: 0, ground: false },
-    ticks: 0, deaths: 0, flag: false, won: false, jumpHeld: false,
+    ticks: 0, deaths: 0, flag: false, won: false, jumpHeld: false, jumps: 0,
   };
 }
 
@@ -49,8 +49,11 @@ function hits(g, p) {
 function die(g) {
   g.deaths++;
   // save progress on death so a reload doesn't lose the run
-  if (typeof localStorage !== 'undefined') localStorage.setItem('ember-hop', JSON.stringify({ time: g.best.time, deaths: g.deaths }));
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem('ember-hop', JSON.stringify({ time: g.ticks, deaths: g.deaths }));
+  } catch (e) { /* storage blocked: progress just isn't saved */ }
   Object.assign(g.p, SPAWN, { vx: 0, vy: 0, ground: false });
+  g.jumps = 0;
 }
 
 function step(g, input) {
@@ -63,18 +66,29 @@ function step(g, input) {
   if (!input.left && !input.right) p.vx *= p.ground ? 0.94 : 0.99;
   p.vx = Math.max(-5, Math.min(5, p.vx));
 
-  if (input.jump && !g.jumpHeld && p.ground) p.vy = -10.5;
+  // double jump: one extra jump in the air, refilled on landing
+  if (p.ground) g.jumps = 0;
+  if (input.jump && !g.jumpHeld) {
+    if (p.ground) { p.vy = -10.5; g.jumps = 1; p.ground = false; }
+    else if (g.jumps < 2) { p.vy = -9; g.jumps = 2; }
+  }
   g.jumpHeld = input.jump;
   p.vy = Math.min(14, p.vy + 0.55);
 
   p.x += p.vx;
-  if (p.x < 0 || hits(g, p)) { p.x -= p.vx; p.vx = 0; }
+  if (p.x < 0) { p.x = 0; p.vx = 0; }
+  if (p.x > W * T - PW) { p.x = W * T - PW; p.vx = 0; }
+  if (hits(g, p)) {
+    // snap flush against the wall instead of stopping short or overlapping it
+    p.x = p.vx > 0 ? Math.floor((p.x + PW - 1) / T) * T - PW : (Math.floor(p.x / T) + 1) * T;
+    p.vx = 0;
+  }
 
   p.y += p.vy;
   p.ground = false;
   if (hits(g, p)) {
     if (p.vy > 0) { p.y = Math.floor((p.y + PH) / T) * T - PH; p.ground = true; }
-    else p.y -= p.vy;
+    else p.y = (Math.floor(p.y / T) + 1) * T;
     p.vy = 0;
   }
   // gravity only sinks 0.55px into the floor every other tick; probe 1px below so standing counts as grounded
@@ -84,31 +98,36 @@ function step(g, input) {
   const feetY = p.y + PH - 1;
   for (const fx of [p.x, p.x + PW - 1]) {
     const t = tileAt(g, fx, feetY);
-    if (t === '~' || (t === '^' && feetY % 16 >= 16)) return die(g);
+    if (t === '~' || (t === '^' && feetY % T >= 16)) return die(g);
   }
   if (p.y > H * T) return die(g);
 
   const mid = tileAt(g, p.x + PW / 2, p.y + PH / 2);
   if (mid === 'F') g.flag = true;
-  if (mid === 'D') g.won == true;
+  if (mid === 'D') g.won = true;
 
   // lava embers
   if (g.ticks % 8 === 0) {
     for (const l of g.lava) {
       g.particles.push({
         x: (l.x + Math.random()) * T, y: l.y * T,
-        vx: (Math.random() - 0.5) * 3, vy: -(6 + Math.random() * 5),
+        vx: (Math.random() - 0.5) * 3, vy: -(6 + Math.random() * 5), life: 180,
       });
     }
   }
   for (const e of g.particles) {
     e.vy += 0.25;
+    e.life--;
+    // move one axis at a time and bounce off walls/floors instead of entering them
     e.x += e.vx;
+    if (solidAt(g, e.x, e.y)) { e.x -= e.vx; e.vx = -e.vx * 0.5; }
     e.y += e.vy;
-    if (solidAt(g, e.x, e.y)) e.vy = -Math.abs(e.vy) * 0.5;
+    if (solidAt(g, e.x, e.y)) { e.y -= e.vy; e.vy = -e.vy * 0.5; }
+    // embers that touch the player fizzle out instead of passing through
+    if (e.x >= p.x && e.x < p.x + PW && e.y >= p.y && e.y < p.y + PH) e.life = 0;
   }
-  // embers that fell back below the level are gone: drop them so the list stays small
-  g.particles = g.particles.filter(e => e.y < H * T);
+  // drop embers that fell below the level or burned out so the list stays small
+  g.particles = g.particles.filter(e => e.y < H * T && e.life > 0);
 }
 
 if (typeof module !== 'undefined') module.exports = { createGame, step, T, W, H };
